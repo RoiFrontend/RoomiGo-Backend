@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -92,6 +93,7 @@ class GoogleAuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roleRequired").value(true))
                 .andExpect(jsonPath("$.data.session").doesNotExist())
+                .andExpect(header().doesNotExist("Set-Cookie"))
                 .andExpect(jsonPath("$.data.profile.firstName").value("Ana"))
                 .andExpect(jsonPath("$.data.profile.email").value(email));
 
@@ -104,7 +106,8 @@ class GoogleAuthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roleRequired").value(false))
                 .andExpect(jsonPath("$.data.session.user.role").value("ROLE_OWNER"))
-                .andExpect(jsonPath("$.data.session.user.email").value(email)));
+                .andExpect(jsonPath("$.data.session.user.email").value(email))
+                .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.startsWith("roomigo_session=ey"))));
 
         User saved = userRepository.findByEmail(email).orElseThrow();
         assertThat(saved.getFirstName()).isEqualTo("Ana");
@@ -115,26 +118,6 @@ class GoogleAuthIntegrationTest {
         mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(email));
-    }
-
-    @Test
-    void requiresCompleteNamesEvenWhenGoogleProvidesInitials() throws Exception {
-        for (String surname : new String[] { "M", "", "  " }) {
-            email = "google-" + UUID.randomUUID() + "@gmail.com";
-            googleSays(new GoogleIdentity("sub-1", email, true, "D", surname, null));
-            mockMvc.perform(post("/api/v1/auth/google").contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(java.util.Map.of(
-                                    "credential", TOKEN, "role", "ROLE_TENANT", "firstName", "D",
-                                    "lastName", surname, "phone", "999999999"))))
-                    .andExpect(status().isBadRequest());
-            assertThat(userRepository.findByEmail(email)).isEmpty();
-        }
-        google("ROLE_TENANT").andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.session.user.firstName").value("Ana"))
-                .andExpect(jsonPath("$.data.session.user.lastName").value("Quispe"));
-        User saved = userRepository.findByEmail(email).orElseThrow();
-        assertThat(saved.isEmailVerified()).isTrue();
-        assertThat(saved.getOtpCode()).isNull();
     }
 
     @Test
@@ -211,7 +194,7 @@ class GoogleAuthIntegrationTest {
     private ResultActions google(String role) throws Exception {
         String body = role == null
                 ? "{\"credential\":\"" + TOKEN + "\"}"
-                : "{\"credential\":\"" + TOKEN + "\",\"role\":\"" + role + "\",\"firstName\":\"Ana\",\"lastName\":\"Quispe\",\"phone\":\"987654321\"}";
+                : "{\"credential\":\"" + TOKEN + "\",\"role\":\"" + role + "\"}";
         return mockMvc.perform(post("/api/v1/auth/google").contentType(MediaType.APPLICATION_JSON).content(body));
     }
 

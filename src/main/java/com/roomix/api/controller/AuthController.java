@@ -7,11 +7,13 @@ import com.roomix.api.dto.response.AuthResponseDto;
 import com.roomix.api.dto.request.ForgotPasswordRequestDto;
 import com.roomix.api.dto.request.ResetPasswordRequestDto;
 import com.roomix.api.service.AccountService;
+import com.roomix.api.security.SessionCookie;
 import com.roomix.api.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,10 +22,9 @@ import com.roomix.api.dto.request.GoogleLoginRequestDto;
 import com.roomix.api.dto.response.GoogleConfigResponseDto;
 import com.roomix.api.dto.response.GoogleLoginResponseDto;
 import com.roomix.api.service.GoogleAuthService;
-import com.roomix.api.security.supabase.SupabaseTokenVerifier;
 
 @RestController
-@RequestMapping({"/api/v1/auth", "/api/auth"})
+@RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
 @Tag(name = "Autenticación", description = "Endpoints de Login y Registro de Usuarios")
 public class AuthController {
@@ -31,32 +32,33 @@ public class AuthController {
     private final AuthService authService;
     private final AccountService accountService;
     private final GoogleAuthService googleAuthService;
-    private final SupabaseTokenVerifier supabaseTokenVerifier;
+    private final SessionCookie sessionCookie;
 
     @PostMapping("/register")
     @Operation(summary = "Registro de usuario", description = "Registra un nuevo Propietario o Inquilino en el sistema.")
-    public ResponseEntity<ApiResponseDto<Void>> register(@Valid @RequestBody RegisterRequestDto request) {
-        authService.register(request);
-        return new ResponseEntity<>(ApiResponseDto.success("Revisa tu correo para verificar tu cuenta.", null), HttpStatus.CREATED);
-    }
-
-    @PostMapping("/verify-otp")
-    public ResponseEntity<ApiResponseDto<Void>> verifyOtp(@Valid @RequestBody com.roomix.api.dto.request.VerifyOtpRequestDto request) {
-        authService.verifyOtp(request.getEmail(), request.getCode());
-        return ResponseEntity.ok(ApiResponseDto.success("Correo verificado. Ya puedes iniciar sesi?n.", null));
-    }
-
-    @PostMapping("/resend-otp")
-    public ResponseEntity<ApiResponseDto<Void>> resendOtp(@Valid @RequestBody ForgotPasswordRequestDto request) {
-        authService.resendOtp(request.getEmail());
-        return ResponseEntity.ok(ApiResponseDto.success("Si la cuenta est? pendiente de verificaci?n, enviamos un c?digo nuevo.", null));
+    public ResponseEntity<ApiResponseDto<AuthResponseDto>> register(@Valid @RequestBody RegisterRequestDto request) {
+        AuthResponseDto response = authService.register(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .header(HttpHeaders.SET_COOKIE, sessionCookie.issue(response.getAccessToken()))
+                .body(ApiResponseDto.success("Usuario registrado exitosamente", response));
     }
 
     @PostMapping("/login")
     @Operation(summary = "Inicio de sesión", description = "Autentica un usuario y retorna un token JWT Bearer.")
     public ResponseEntity<ApiResponseDto<AuthResponseDto>> login(@Valid @RequestBody LoginRequestDto request) {
         AuthResponseDto response = authService.login(request);
-        return ResponseEntity.ok(ApiResponseDto.success("Inicio de sesión exitoso", response));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, sessionCookie.issue(response.getAccessToken()))
+                .body(ApiResponseDto.success("Inicio de sesión exitoso", response));
+    }
+
+    @PostMapping("/logout")
+    @Operation(summary = "Cerrar sesión",
+            description = "Borra la cookie de sesión del navegador. Un token Bearer copiado sigue valiendo hasta que vence.")
+    public ResponseEntity<ApiResponseDto<Void>> logout() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, sessionCookie.clear())
+                .body(ApiResponseDto.success("Sesión cerrada", null));
     }
 
     @PostMapping("/password/forgot")
@@ -91,17 +93,10 @@ public class AuthController {
     public ResponseEntity<ApiResponseDto<GoogleLoginResponseDto>> google(@Valid @RequestBody GoogleLoginRequestDto request) {
         GoogleLoginResponseDto response = googleAuthService.login(request);
         String message = response.isRoleRequired() ? "Elige cómo usarás RoomiGo" : "Inicio de sesión con Google exitoso";
-        return ResponseEntity.ok(ApiResponseDto.success(message, response));
-    }
-
-    @PostMapping("/supabase")
-    @Operation(summary = "Intercambiar sesión de Supabase por una sesión de RoomiGo",
-            description = "Verifica el JWT firmado por Supabase y entrega el JWT propio del backend.")
-    public ResponseEntity<ApiResponseDto<GoogleLoginResponseDto>> supabase(
-            @Valid @RequestBody GoogleLoginRequestDto request) {
-        GoogleLoginResponseDto response = googleAuthService.loginVerified(
-                supabaseTokenVerifier.verify(request.getCredential()), request);
-        String message = response.isRoleRequired() ? "Completa tu registro" : "Inicio de sesión con Google exitoso";
-        return ResponseEntity.ok(ApiResponseDto.success(message, response));
+        ResponseEntity.BodyBuilder ok = ResponseEntity.ok();
+        if (response.getSession() != null) {
+            ok.header(HttpHeaders.SET_COOKIE, sessionCookie.issue(response.getSession().getAccessToken()));
+        }
+        return ok.body(ApiResponseDto.success(message, response));
     }
 }
