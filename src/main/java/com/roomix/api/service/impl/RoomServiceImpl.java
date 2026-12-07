@@ -21,6 +21,7 @@ import com.roomix.api.repository.PropertyRepository;
 import com.roomix.api.repository.RoomRepository;
 import com.roomix.api.repository.specification.RoomSpecification;
 import com.roomix.api.service.RoomService;
+import com.roomix.api.util.ImageCompression;
 import com.roomix.api.event.DomainEvents;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -100,8 +101,8 @@ public class RoomServiceImpl implements RoomService {
         normalizeAndValidateListing(room);
         replacePhotos(room, request.getPhotos());
         room.setMainImageUrl(hasText(request.getMainImageUrl())
-                ? request.getMainImageUrl().trim()
-                : request.getPhotos().get(0).getUrl().trim());
+                ? ImageCompression.compressIfDataImage(request.getMainImageUrl().trim())
+                : room.getImages().get(0).getImageUrl());
 
         PropertyCoordinates.apply(property, request.getLatitude(), request.getLongitude());
         return roomMapper.toDto(roomRepository.save(room));
@@ -185,7 +186,7 @@ public class RoomServiceImpl implements RoomService {
             RoomPhotoDto photo = photos.get(i);
             room.getImages().add(RoomImage.builder()
                     .room(room)
-                    .imageUrl(photo.getUrl().trim())
+                    .imageUrl(ImageCompression.compressIfDataImage(photo.getUrl().trim()))
                     .category(photo.getCategory())
                     .isPrimary(i == 0)
                     .displayOrder(i)
@@ -351,9 +352,9 @@ public class RoomServiceImpl implements RoomService {
         if (request.getPhotos() != null) {
             validatePhotos(request.getPhotos());
             replacePhotos(room, request.getPhotos());
-            room.setMainImageUrl(request.getPhotos().get(0).getUrl().trim());
+            room.setMainImageUrl(room.getImages().get(0).getImageUrl());
         } else if (hasText(request.getMainImageUrl())) {
-            room.setMainImageUrl(request.getMainImageUrl().trim());
+            room.setMainImageUrl(ImageCompression.compressIfDataImage(request.getMainImageUrl().trim()));
         }
         if (request.getStatus() != null && !request.getStatus().isBlank()) {
             try {
