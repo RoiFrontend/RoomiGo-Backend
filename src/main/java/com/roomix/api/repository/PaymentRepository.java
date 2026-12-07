@@ -15,6 +15,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     Optional<Payment> findByRoomId(Long roomId);
 
+    void deleteByRoomId(Long roomId);
+
     Optional<Payment> findByExternalReference(String externalReference);
 
     /**

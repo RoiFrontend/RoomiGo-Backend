@@ -47,6 +47,8 @@ class ListingSaleAndPhotosIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private PropertyRepository propertyRepository;
     @Autowired private RoomRepository roomRepository;
+    @Autowired private FavoriteRepository favoriteRepository;
+    @Autowired private PaymentRepository paymentRepository;
     @Autowired private NotificationRepository notificationRepository;
 
     @MockitoBean private MercadoPagoClient mercadoPago;
@@ -306,6 +308,11 @@ class ListingSaleAndPhotosIntegrationTest {
         mockMvc.perform(delete("/api/v1/rooms/" + sale.getId()).with(as(otherOwner, "OWNER")))
                 .andExpect(status().isUnauthorized());
         assertThat(roomRepository.findById(sale.getId()).orElseThrow().getTitle()).isEqualTo("Casa ajena");
+
+        favoriteRepository.save(Favorite.builder().user(tenant).room(sale).build());
+        paymentRepository.save(Payment.builder().purpose(PaymentPurpose.ROOM_PUBLICATION).room(sale)
+                .externalReference("PUBLICATION-DELETE-" + UUID.randomUUID())
+                .amount(new BigDecimal("15.00")).paymentMethod("MERCADO_PAGO").build());
 
         mockMvc.perform(delete("/api/v1/rooms/" + sale.getId()).with(as(owner, "OWNER")))
                 .andExpect(status().isOk());

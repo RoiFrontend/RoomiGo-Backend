@@ -18,7 +18,9 @@ import com.roomix.api.exception.ResourceNotFoundException;
 import com.roomix.api.exception.UnauthorizedException;
 import com.roomix.api.mapper.RoomMapper;
 import com.roomix.api.repository.PropertyRepository;
+import com.roomix.api.repository.FavoriteRepository;
 import com.roomix.api.repository.RoomRepository;
+import com.roomix.api.repository.PaymentRepository;
 import com.roomix.api.repository.specification.RoomSpecification;
 import com.roomix.api.service.RoomService;
 import com.roomix.api.util.ImageCompression;
@@ -47,6 +49,8 @@ public class RoomServiceImpl implements RoomService {
 
     private final RoomRepository roomRepository;
     private final PropertyRepository propertyRepository;
+    private final FavoriteRepository favoriteRepository;
+    private final PaymentRepository paymentRepository;
     private final UserRepository userRepository;
     private final ReservationRepository reservationRepository;
     private final ReviewRepository reviewRepository;
@@ -372,6 +376,10 @@ public class RoomServiceImpl implements RoomService {
                 .orElseThrow(() -> new ResourceNotFoundException("Habitación no encontrada con ID: " + id));
         assertCanManage(room, userEmail);
 
+        // Estas relaciones no tienen borrado en cascada en PostgreSQL y bloquean la eliminación.
+        // Se limpian antes de las entidades dependientes y de la publicación.
+        favoriteRepository.deleteByRoomId(id);
+        paymentRepository.deleteByRoomId(id);
         visitRequestRepository.deleteByRoomId(id);
 
         List<Review> reviews = reviewRepository.findByRoomId(id);

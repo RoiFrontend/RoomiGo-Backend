@@ -12,4 +12,5 @@ public interface FavoriteRepository extends JpaRepository<Favorite, Long> {
     boolean existsByUserIdAndRoomId(Long userId, Long roomId);
     Page<Favorite> findByUserId(Long userId, Pageable pageable);
     void deleteByUserIdAndRoomId(Long userId, Long roomId);
+    void deleteByRoomId(Long roomId);
 }
