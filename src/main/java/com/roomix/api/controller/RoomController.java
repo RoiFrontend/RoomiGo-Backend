@@ -49,7 +49,7 @@ public class RoomController {
     @GetMapping("/{id}")
     @Operation(summary = "Detalle de habitación por ID")
     public ResponseEntity<ApiResponseDto<RoomResponseDto>> getRoomById(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponseDto.success("Detalle de habitación", roomService.getRoomById(id)));
+        return ResponseEntity.ok(ApiResponseDto.success("Detalle de habitación", publicView(roomService.getRoomById(id))));
     }
 
     @GetMapping
@@ -74,6 +74,9 @@ public class RoomController {
 
         Sort sort = sortDir.equalsIgnoreCase("ASC") ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
         PageResponseDto<RoomResponseDto> result = roomService.searchRooms(filter, PageRequest.of(page, size, sort));
+        if (result != null && result.getContent() != null) {
+            result.getContent().forEach(RoomController::publicView);
+        }
 
         return ResponseEntity.ok(ApiResponseDto.success("Resultados de búsqueda", result));
     }
@@ -106,5 +109,18 @@ public class RoomController {
     public ResponseEntity<ApiResponseDto<Void>> deleteRoom(@PathVariable Long id, Authentication authentication) {
         roomService.deleteRoom(id, authentication.getName());
         return ResponseEntity.ok(ApiResponseDto.success("Habitación eliminada exitosamente", null));
+    }
+
+    /**
+     * Endpoints públicos (sin sesión): no exponen el correo del propietario ni los datos del pago de la
+     * publicación. El panel del propietario (/rooms/my-rooms) y el del admin (/admin/rooms) los siguen recibiendo.
+     */
+    private static RoomResponseDto publicView(RoomResponseDto room) {
+        if (room != null) {
+            room.setOwnerEmail(null);
+            room.setPaymentMethod(null);
+            room.setPaymentReference(null);
+        }
+        return room;
     }
 }

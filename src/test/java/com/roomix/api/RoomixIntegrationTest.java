@@ -280,7 +280,17 @@ class RoomixIntegrationTest {
                         .param("maxPrice", "1000"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content").isArray())
-                .andExpect(jsonPath("$.data.totalElements").value(1));
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                // Datos privados del propietario y del pago: fuera de la respuesta pública
+                .andExpect(jsonPath("$.data.content[0].ownerEmail").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].paymentReference").doesNotExist())
+                .andExpect(jsonPath("$.data.content[0].paymentMethod").doesNotExist());
+
+        mockMvc.perform(get("/api/v1/rooms/" + roomId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(roomId))
+                .andExpect(jsonPath("$.data.ownerEmail").doesNotExist())
+                .andExpect(jsonPath("$.data.paymentReference").doesNotExist());
     }
 
     @Test

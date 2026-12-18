@@ -31,3 +31,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Variables con secretos: nunca al repositorio (usa .env.example como plantilla)
+.env
+.env.*
+!.env.example
