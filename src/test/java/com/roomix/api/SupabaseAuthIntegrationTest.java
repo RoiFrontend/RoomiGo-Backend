@@ -69,6 +69,17 @@ class SupabaseAuthIntegrationTest {
     }
 
     @Test
+    void existingAccountSignsInAgainWithoutChoosingARole() throws Exception {
+        call("{\"credential\":\"jwt\",\"role\":\"ROLE_OWNER\"}").andExpect(status().isOk());
+        User owner = userRepository.findByEmail(email).orElseThrow();
+        call("{\"credential\":\"jwt\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.session.user.id").value(owner.getId()))
+                .andExpect(jsonPath("$.data.session.user.role").value("ROLE_OWNER"))
+                .andExpect(jsonPath("$.data.session.accessToken").isNotEmpty());
+    }
+
+    @Test
     void rejectsAnInvalidPhoneAndAnInvalidToken() throws Exception {
         call("{\"credential\":\"jwt\",\"role\":\"ROLE_TENANT\",\"phone\":\"123\"}").andExpect(status().isBadRequest());
         when(supabaseVerifier.verify(anyString())).thenThrow(new UnauthorizedException("La sesión de Google venció o no es válida."));
