@@ -171,7 +171,8 @@ public class PaymentServiceImpl implements PaymentService {
 
     /** Los ids de pago de Mercado Pago son numéricos; evita usar el valor en la URL si no lo es. */
     private static String requireNumericId(String id) {
-        if (id == null || !id.matches("\\d{1,20}")) {
+        if (id == null || !id.matches("\\d{1,19}") ||
+                (id.length() == 19 && id.compareTo(Long.toString(Long.MAX_VALUE)) > 0)) {
             throw new BadRequestException("Identificador de pago no válido.");
         }
         return id;

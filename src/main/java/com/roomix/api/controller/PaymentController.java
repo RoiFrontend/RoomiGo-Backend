@@ -93,6 +93,12 @@ public class PaymentController {
 
         try {
             paymentService.handlePaymentNotification(paymentId);
+        } catch (com.roomix.api.payment.MercadoPagoClient.PaymentNotFound ex) {
+            // IPN simulado o ajeno al vendedor. Nunca acreditar un pago inexistente.
+            if (legacyId != null && queryDataId == null && "payment".equals(topic)) {
+                return ResponseEntity.ok(Map.of("status", "ignored"));
+            }
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("status", "retry"));
         } catch (PaymentGatewayException ex) {
             log.warn("No se pudo procesar el webhook del pago {}: {}", paymentId, ex.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("status", "retry"));

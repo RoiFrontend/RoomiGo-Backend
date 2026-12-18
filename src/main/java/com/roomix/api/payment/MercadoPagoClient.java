@@ -8,11 +8,17 @@ import com.roomix.api.payment.MercadoPagoModels.PreferenceResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import com.mercadopago.client.payment.PaymentClient;
+import com.mercadopago.client.preference.PreferenceClient;
+import com.mercadopago.client.preference.PreferenceBackUrlsRequest;
+import com.mercadopago.client.preference.PreferenceItemRequest;
+import com.mercadopago.core.MPRequestOptions;
+import com.mercadopago.exceptions.MPApiException;
+import com.mercadopago.exceptions.MPException;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -47,38 +53,48 @@ public class MercadoPagoClient {
      */
     public PreferenceResponse createPreference(PreferenceRequest request, String idempotencyKey) {
         ensureConfigured();
+        var urls = request.backUrls();
+        var payload = com.mercadopago.client.preference.PreferenceRequest.builder()
+                .externalReference(request.externalReference())
+                .backUrls(PreferenceBackUrlsRequest.builder().success(urls.success())
+                        .failure(urls.failure()).pending(urls.pending()).build())
+                .autoReturn(request.autoReturn()).notificationUrl(request.notificationUrl())
+                .statementDescriptor(request.statementDescriptor()).metadata(request.metadata())
+                .items(request.items().stream().map(i -> PreferenceItemRequest.builder()
+                        .id(i.id()).title(i.title()).description(i.description()).quantity(i.quantity())
+                        .currencyId(i.currencyId()).unitPrice(i.unitPrice()).build()).toList())
+                .build();
         try {
-            return restClient.post()
-                    .uri("/checkout/preferences")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.accessToken())
-                    .header("X-Idempotency-Key", idempotencyKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(request)
-                    .retrieve()
-                    .body(PreferenceResponse.class);
-        } catch (RestClientResponseException ex) {
-            log.warn("Mercado Pago rechazó la preferencia {} -> HTTP {}: {}",
-                    request.externalReference(), ex.getStatusCode().value(), ex.getResponseBodyAsString());
+            var options = MPRequestOptions.builder().accessToken(properties.accessToken())
+                    .customHeaders(java.util.Map.of("X-Idempotency-Key", idempotencyKey)).build();
+            var pref = new PreferenceClient().create(payload, options);
+            return new PreferenceResponse(pref.getId(), pref.getInitPoint(), pref.getSandboxInitPoint());
+        } catch (MPApiException | MPException ex) {
             throw new PaymentGatewayException("No se pudo iniciar el pago con Mercado Pago.", ex);
-        } catch (RestClientException ex) {
+        }
+    }
+
+    public PaymentInfo getPayment(String paymentId) {
+        ensureConfigured();
+        try {
+            var options = MPRequestOptions.builder().accessToken(properties.accessToken()).build();
+            var p = new PaymentClient().get(Long.valueOf(paymentId), options);
+            return new PaymentInfo(p.getId(), p.getStatus(), p.getStatusDetail(), p.getExternalReference(),
+                    p.getTransactionAmount(), p.getCurrencyId(), p.getPaymentMethodId(), p.getPaymentTypeId(),
+                    p.getDateApproved(), p.isLiveMode());
+        } catch (MPApiException ex) {
+            if (ex.getStatusCode() == 404) {
+                throw new PaymentNotFound();
+            }
+            throw new PaymentGatewayException("No se pudo consultar el pago en Mercado Pago.", ex);
+        } catch (MPException ex) {
             throw new PaymentGatewayException("No se pudo conectar con Mercado Pago.", ex);
         }
     }
 
-    /** Consulta un pago en Mercado Pago. Es la fuente de verdad del estado de un pago. */
-    public PaymentInfo getPayment(String paymentId) {
-        ensureConfigured();
-        try {
-            return restClient.get()
-                    .uri("/v1/payments/{id}", paymentId)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.accessToken())
-                    .retrieve()
-                    .body(PaymentInfo.class);
-        } catch (RestClientResponseException ex) {
-            log.warn("Mercado Pago no devolvió el pago {} -> HTTP {}", paymentId, ex.getStatusCode().value());
-            throw new PaymentGatewayException("No se pudo consultar el pago en Mercado Pago.", ex);
-        } catch (RestClientException ex) {
-            throw new PaymentGatewayException("No se pudo conectar con Mercado Pago.", ex);
+    public static final class PaymentNotFound extends com.roomix.api.exception.ResourceNotFoundException {
+        public PaymentNotFound() {
+            super("El pago no existe en Mercado Pago.");
         }
     }
 

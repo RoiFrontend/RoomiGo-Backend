@@ -188,6 +188,18 @@ class PaymentFlowIntegrationTest {
     // ------------------------------------------------------------------- webhook
 
     @Test
+    void missingLegacyPaymentIsIgnoredButModernNotificationRetries() throws Exception {
+        when(mercadoPago.getPayment("123456")).thenThrow(new MercadoPagoClient.PaymentNotFound());
+        mockMvc.perform(post("/api/v1/payments/mercadopago/webhook")
+                        .param("topic", "payment").param("id", "123456"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ignored"));
+        mockMvc.perform(post("/api/v1/payments/mercadopago/webhook")
+                        .param("type", "payment").param("data.id", "123456"))
+                .andExpect(status().isBadGateway());
+        assertThat(events.stream(PaymentCompletedEvent.class)).isEmpty();
+    }
+
+    @Test
     void webhookWithInvalidSignatureIsRejectedWithoutQueryingMercadoPago() throws Exception {
         mockMvc.perform(post("/api/v1/payments/mercadopago/webhook")
                         .param("type", "payment").param("data.id", "5001")
