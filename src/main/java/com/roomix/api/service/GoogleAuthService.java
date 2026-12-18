@@ -18,6 +18,7 @@ import com.roomix.api.security.InputSanitizer;
 import com.roomix.api.security.JwtTokenProvider;
 import com.roomix.api.security.google.GoogleIdTokenVerifier;
 import com.roomix.api.security.google.GoogleIdentity;
+import com.roomix.api.security.supabase.SupabaseTokenVerifier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,7 @@ public class GoogleAuthService {
     private static final int EMAIL_MAX = 100;
 
     private final GoogleIdTokenVerifier verifier;
+    private final SupabaseTokenVerifier supabaseVerifier;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
@@ -55,7 +57,16 @@ public class GoogleAuthService {
         if (!verifier.isEnabled()) {
             throw new BadRequestException("El acceso con Google no está disponible. Usa correo y contraseña.");
         }
-        GoogleIdentity identity = verifier.verify(request.getCredential());
+        return login(request, verifier.verify(request.getCredential()));
+    }
+
+    /** Acceso con Google a través de Supabase Auth: el navegador entrega el JWT de Supabase. */
+    @Transactional
+    public GoogleLoginResponseDto loginWithSupabase(GoogleLoginRequestDto request) {
+        return login(request, supabaseVerifier.verify(request.getCredential()));
+    }
+
+    private GoogleLoginResponseDto login(GoogleLoginRequestDto request, GoogleIdentity identity) {
         if (!identity.emailVerified() || isBlank(identity.email())) {
             throw new UnauthorizedException("Tu cuenta de Google no tiene un correo verificado.");
         }
@@ -73,7 +84,7 @@ public class GoogleAuthService {
                                 lastName(identity), httpsOrNull(identity.picture())))
                         .build();
             }
-            user = createUser(identity, email, request.getRole());
+            user = createUser(identity, email, request.getRole(), request);
         } else if (user.getStatus() != UserStatus.ACTIVE) {
             throw new UnauthorizedException("Tu cuenta está inactiva o suspendida. Escríbenos para revisarla.");
         } else if (isBlank(user.getProfileImage()) && httpsOrNull(identity.picture()) != null) {
@@ -88,7 +99,7 @@ public class GoogleAuthService {
         return GoogleLoginResponseDto.builder().roleRequired(false).session(session).build();
     }
 
-    private User createUser(GoogleIdentity identity, String email, UserRole roleName) {
+    private User createUser(GoogleIdentity identity, String email, UserRole roleName, GoogleLoginRequestDto request) {
         if (roleName != UserRole.ROLE_TENANT && roleName != UserRole.ROLE_OWNER) {
             throw new BadRequestException("Elige si entrarás como inquilino o como propietario.");
         }
@@ -98,8 +109,9 @@ public class GoogleAuthService {
         // usa «¿Olvidaste tu contraseña?» para crear una.
         return userRepository.save(User.builder()
                 .email(email)
-                .firstName(firstName(identity, email))
-                .lastName(lastName(identity))
+                .firstName(isBlank(request.getFirstName()) ? firstName(identity, email) : clean(request.getFirstName()))
+                .lastName(isBlank(request.getLastName()) ? lastName(identity) : clean(request.getLastName()))
+                .phone(isBlank(request.getPhone()) ? null : request.getPhone().trim())
                 .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .profileImage(httpsOrNull(identity.picture()))
                 .role(role)

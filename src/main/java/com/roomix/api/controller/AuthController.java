@@ -99,4 +99,18 @@ public class AuthController {
         }
         return ok.body(ApiResponseDto.success(message, response));
     }
+
+    @PostMapping("/supabase")
+    @Operation(summary = "Iniciar sesión con Google mediante Supabase",
+            description = "Recibe el JWT de Supabase Auth, verifica firma, emisor y audiencia, y entrega el JWT de RoomiGo. "
+                    + "Si la cuenta no existe y no se envía el rol, responde roleRequired=true.")
+    public ResponseEntity<ApiResponseDto<GoogleLoginResponseDto>> supabase(@Valid @RequestBody GoogleLoginRequestDto request) {
+        GoogleLoginResponseDto response = googleAuthService.loginWithSupabase(request);
+        String message = response.isRoleRequired() ? "Elige cómo usarás RoomiGo" : "Inicio de sesión con Google exitoso";
+        ResponseEntity.BodyBuilder ok = ResponseEntity.ok();
+        if (response.getSession() != null) {
+            ok.header(HttpHeaders.SET_COOKIE, sessionCookie.issue(response.getSession().getAccessToken()));
+        }
+        return ok.body(ApiResponseDto.success(message, response));
+    }
 }
