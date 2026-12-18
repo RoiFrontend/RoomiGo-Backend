@@ -1,7 +1,8 @@
--- V10: en Supabase, nadie fuera del backend lee ni escribe las tablas.
+-- Manual. Revisar antes los clientes directos de Supabase (incluido profiles).
+-- Este script revoca permisos para todo el esquema public.
 --
 -- Supabase publica el esquema public por su API REST (PostgREST) con los roles anon y authenticated.
--- RoomiGo no usa esa API: todo pasa por el backend (JWT + BCrypt), que se conecta como dueño de las
+-- El backend (JWT + BCrypt) se conecta como dueño de las
 -- tablas y por eso no queda afectado por RLS. Esta migración:
 --   1) activa RLS en todas las tablas de public (sin políticas = nadie más puede leer ni escribir);
 --   2) si existen los roles de Supabase, les quita los permisos actuales y los que se darían por
