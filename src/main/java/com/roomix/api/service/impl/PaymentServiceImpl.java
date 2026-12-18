@@ -145,13 +145,13 @@ public class PaymentServiceImpl implements PaymentService {
         PreferenceResponse preference = mercadoPago.createPreference(request,
                 payment.getExternalReference() + "-" + UUID.randomUUID());
 
+        String checkoutUrl = properties.checkoutUrl(preference);
         payment.setPreferenceId(preference.id());
         if (payment.getStatus() == PaymentStatus.FAILED) {
             payment.setStatus(PaymentStatus.PENDING); // nuevo intento tras un rechazo
         }
         Payment saved = paymentRepository.save(payment);
 
-        String checkoutUrl = preference.initPoint() != null ? preference.initPoint() : preference.sandboxInitPoint();
         log.info("Checkout Pro creado para {} ({} {}).", saved.getExternalReference(), saved.getAmount(), saved.getCurrency());
         return CheckoutResponseDto.builder()
                 .paymentId(saved.getId())

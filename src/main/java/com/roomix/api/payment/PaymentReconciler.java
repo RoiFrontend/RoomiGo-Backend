@@ -40,6 +40,7 @@ public class PaymentReconciler {
     private static final ZoneId LIMA = ZoneId.of("America/Lima");
 
     private final PaymentRepository paymentRepository;
+    private final MercadoPagoProperties properties;
     private final RoomRepository roomRepository;
     private final ApplicationEventPublisher events;
 
@@ -51,6 +52,10 @@ public class PaymentReconciler {
     public Optional<Result> apply(PaymentInfo info) {
         if (info == null || info.externalReference() == null) {
             log.warn("Pago de Mercado Pago sin external_reference; se ignora.");
+            return Optional.empty();
+        }
+        if (properties.requireLive() && !Boolean.TRUE.equals(info.liveMode())) {
+            log.warn("Se ignoró un pago sin confirmación de modo productivo.");
             return Optional.empty();
         }
         Optional<Payment> found = paymentRepository.findByExternalReferenceForUpdate(info.externalReference());

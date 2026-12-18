@@ -18,8 +18,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 
 /**
- * Cliente HTTP de la API de Mercado Pago. Solo dos operaciones:
- * crear una preferencia de Checkout Pro y consultar un pago por su id.
+ * Verifica al vendedor, crea preferencias y consulta pagos de Mercado Pago.
  * El access token nunca sale del backend ni se registra en el log.
  */
 @Component
@@ -83,9 +82,30 @@ public class MercadoPagoClient {
         }
     }
 
+    record Seller(java.util.List<String> tags) {
+        boolean isReal() {
+            return tags != null && !tags.contains("test_user");
+        }
+    }
+
+    // La instancia y su token son inmutables. Solo se cachea una verificación positiva.
+    private volatile boolean verifiedSeller;
+
     private void ensureConfigured() {
         if (!properties.isConfigured()) {
             throw new PaymentUnavailableException("La pasarela de pagos no está configurada en este entorno.");
+        }
+        if (!properties.requireLive() || verifiedSeller) return;
+        try {
+            Seller seller = restClient.get().uri("/users/me")
+                    .headers(headers -> headers.setBearerAuth(properties.accessToken()))
+                    .retrieve().body(Seller.class);
+            if (seller == null || !seller.isReal()) {
+                throw new PaymentUnavailableException("La cuenta vendedora no está habilitada para cobros reales.");
+            }
+            verifiedSeller = true;
+        } catch (RestClientException ex) {
+            throw new PaymentGatewayException("No se pudo verificar la cuenta vendedora.", ex);
         }
     }
 }

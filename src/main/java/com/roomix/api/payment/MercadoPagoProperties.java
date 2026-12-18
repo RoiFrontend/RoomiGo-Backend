@@ -20,11 +20,22 @@ public record MercadoPagoProperties(
         String backUrlBase,
         String webhookUrl,
         String apiBaseUrl,
-        String statementDescriptor
+        String statementDescriptor,
+        boolean requireLive
 ) {
 
     public boolean isConfigured() {
-        return hasText(accessToken);
+        return hasText(accessToken) && (!requireLive || (!accessToken.trim().startsWith("TEST-")
+                && "https://api.mercadopago.com".equals(apiBaseUrl)));
+    }
+
+    public String checkoutUrl(MercadoPagoModels.PreferenceResponse preference) {
+        String url = preference.initPoint();
+        if (!requireLive) return hasText(url) ? url : preference.sandboxInitPoint();
+        if (!isHttps(url) || url.equals(preference.sandboxInitPoint()) || url.startsWith("https://sandbox.")) {
+            throw new com.roomix.api.exception.PaymentUnavailableException("Checkout de producción no disponible.");
+        }
+        return url;
     }
 
     public boolean hasWebhookSecret() {
