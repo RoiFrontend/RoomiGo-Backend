@@ -40,6 +40,11 @@ public class User {
     @Column(name = "profile_image", columnDefinition = "TEXT")
     private String profileImage;
 
+    /** false si la cuenta nació con Google y la persona aún no creó una contraseña propia. */
+    @Column(name = "password_set", nullable = false)
+    @Builder.Default
+    private boolean passwordSet = true;
+
     /** Los tokens emitidos antes de este momento dejan de valer (cambio o recuperación de contraseña). */
     @Column(name = "password_changed_at")
     private LocalDateTime passwordChangedAt;

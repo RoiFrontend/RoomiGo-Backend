@@ -20,6 +20,7 @@ public class UserMapper {
                 .phone(user.getPhone())
                 .profileImage(user.getProfileImage())
                 .role(user.getRole() != null ? user.getRole().getName().name() : null)
+                .passwordSet(user.isPasswordSet())
                 .status(user.getStatus())
                 .createdAt(user.getCreatedAt())
                 .build();

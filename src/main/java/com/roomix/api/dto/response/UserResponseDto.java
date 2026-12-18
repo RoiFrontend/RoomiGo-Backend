@@ -19,6 +19,8 @@ public class UserResponseDto {
     private String phone;
     private String profileImage;
     private String role;
+    /** false si entra solo con Google y todavía no tiene contraseña propia. */
+    private boolean passwordSet;
     private UserStatus status;
     private LocalDateTime createdAt;
 }

@@ -114,6 +114,7 @@ public class GoogleAuthService {
                 .phone(isBlank(request.getPhone()) ? null : request.getPhone().trim())
                 .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .profileImage(httpsOrNull(identity.picture()))
+                .passwordSet(false)
                 .role(role)
                 .status(UserStatus.ACTIVE)
                 .build());

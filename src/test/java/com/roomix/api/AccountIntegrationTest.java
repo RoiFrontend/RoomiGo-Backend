@@ -9,6 +9,7 @@ import com.roomix.api.payment.MercadoPagoClient;
 import com.roomix.api.repository.PasswordResetCodeRepository;
 import com.roomix.api.repository.RoleRepository;
 import com.roomix.api.repository.UserRepository;
+import com.roomix.api.security.JwtTokenProvider;
 import com.roomix.api.service.EmailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,7 @@ class AccountIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private PasswordResetCodeRepository resetCodeRepository;
     @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private JwtTokenProvider tokenProvider;
 
     @MockitoBean private MercadoPagoClient mercadoPago;
     @MockitoBean private EmailService emailService;
@@ -170,6 +172,29 @@ class AccountIntegrationTest {
 
         profile(token, body.formatted(",\"currentPassword\":\"" + PASSWORD + "\"")).andExpect(status().isOk());
         assertThat(userRepository.findById(user.getId()).orElseThrow().getPhone()).isEqualTo("+51912345678");
+    }
+
+    @Test
+    void aGoogleOnlyAccountCanChangeThePhoneAndCreateAPasswordWithoutKnowingOne() throws Exception {
+        user.setPasswordSet(false);
+        user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+        userRepository.save(user);
+        String token = tokenProvider.generateToken(user.getEmail());
+
+        call(get("/api/v1/users/me").header("Authorization", "Bearer " + token), null)
+                .andExpect(jsonPath("$.data.passwordSet").value(false));
+        profile(token, "{\"firstName\":\"Kevin\",\"lastName\":\"Tito\",\"phone\":\"912345678\"}").andExpect(status().isOk());
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getPhone()).isEqualTo("+51912345678");
+
+        Thread.sleep(1100);
+        call(put("/api/v1/users/me/password").header("Authorization", "Bearer " + token),
+                "{\"newPassword\":\"" + NEW_PASSWORD + "\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.passwordSet").value(true));
+
+        // Con contraseña propia ya vuelve a pedirse la actual.
+        String fresh = login(NEW_PASSWORD);
+        profile(fresh, "{\"firstName\":\"Kevin\",\"lastName\":\"Tito\",\"phone\":\"987654321\"}")
+                .andExpect(status().isBadRequest());
     }
 
     @Test

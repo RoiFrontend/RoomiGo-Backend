@@ -195,6 +195,8 @@ public class AccountServiceImpl implements AccountService {
     }
 
     private void requireCurrentPassword(User user, String currentPassword, String missingMessage) {
+        // Cuenta creada con Google: no existe una contraseña que la persona conozca; la sesión basta.
+        if (!user.isPasswordSet()) return;
         if (currentPassword == null || currentPassword.isBlank()) {
             throw new BadRequestException(missingMessage);
         }
@@ -206,6 +208,7 @@ public class AccountServiceImpl implements AccountService {
     /** Guarda la contraseña y marca el cambio: los tokens emitidos antes dejan de valer. */
     private void setPassword(User user, String newPassword) {
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setPasswordSet(true);
         user.setPasswordChangedAt(LocalDateTime.now());
         userRepository.save(user);
     }

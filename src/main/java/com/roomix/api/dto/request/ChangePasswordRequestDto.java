@@ -9,7 +9,7 @@ import lombok.*;
 @AllArgsConstructor
 public class ChangePasswordRequestDto {
 
-    @NotBlank(message = "Ingresa tu contraseña actual")
+    /** Vacía solo si la cuenta nació con Google y aún no tiene contraseña propia. */
     private String currentPassword;
 
     @NotBlank(message = "La nueva contraseña es obligatoria")
